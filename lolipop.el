@@ -20,6 +20,39 @@ list, cursor animations will not be rendered.")
 If `this-command' is a member of this list, cursor animations will not
 be rendered.  See also `post-command-hook'.")
 
+(defun lolipop--apply-config (&rest _)
+  "Push current animation settings to the native module."
+  (when (functionp 'lolipop-configure)
+    (lolipop-configure
+     (float lolipop-duration)
+     (float lolipop-distance-scale)
+     (float lolipop-ease-speed)
+     (float lolipop-ease-stagger))))
+
+(defcustom lolipop-duration 0.6
+  "Max animation duration multiplier in seconds.
+Lower values produce faster, snappier animations."
+  :type 'float
+  :set (lambda (sym val) (set-default sym val) (lolipop--apply-config)))
+
+(defcustom lolipop-distance-scale 400.0
+  "Distance divisor for duration scaling.
+Controls how cursor travel distance affects animation duration."
+  :type 'float
+  :set (lambda (sym val) (set-default sym val) (lolipop--apply-config)))
+
+(defcustom lolipop-ease-speed 1.6
+  "Easing curve speed multiplier.
+Higher values make corners converge faster."
+  :type 'float
+  :set (lambda (sym val) (set-default sym val) (lolipop--apply-config)))
+
+(defcustom lolipop-ease-stagger 0.2
+  "Offset between corner easing phases.
+Smaller values reduce the stretch/smear effect."
+  :type 'float
+  :set (lambda (sym val) (set-default sym val) (lolipop--apply-config)))
+
 (defun lolipop-savor ()
   "Determine whether and when to update the cursor animation.
 
@@ -89,6 +122,7 @@ If nil, only the internal cursor state is updated."
       (progn
         (unless (functionp 'lolipop-lick)
           (load "lolipop-core"))
+        (lolipop--apply-config)
         (add-hook 'post-command-hook #'lolipop-savor))
     (remove-hook 'post-command-hook #'lolipop-savor)))
 
