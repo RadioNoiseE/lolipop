@@ -32,6 +32,11 @@ typedef struct {
 
 static lolipop_state lolipop;
 
+static CGFloat cfg_duration   = 0.6;
+static CGFloat cfg_distance   = 400.0;
+static CGFloat cfg_ease_speed = 1.6;
+static CGFloat cfg_stagger    = 0.2;
+
 static void lolipop_crush (NSPoint current_position, NSSize current_geometry,
                            NSView *view) {
   if (NSEqualPoints (current_position, lolipop.previous_position))
@@ -48,7 +53,7 @@ static void lolipop_crush (NSPoint current_position, NSSize current_geometry,
   CGFloat dy = current_position.y - lolipop.previous_position.y;
 
   CGFloat distance = hypot (dx, dy);
-  CGFloat duration = 0.6 * tanh (distance / 400);
+  CGFloat duration = cfg_duration * tanh (distance / cfg_distance);
 
   NSScreen *screen = view.window.screen ?: [NSScreen mainScreen];
   int       frames = ceil (duration * screen.maximumFramesPerSecond);
@@ -61,9 +66,9 @@ static void lolipop_crush (NSPoint current_position, NSSize current_geometry,
 
   for (int frame = 0; frame <= frames; frame++) {
     CGFloat alpha = (CGFloat) frame / frames;
-    CGFloat fast  = BEZIER (CLAMP01 (1.6 * alpha));
-    CGFloat norm  = BEZIER (CLAMP01 (1.6 * (alpha - 0.2)));
-    CGFloat slow  = BEZIER (CLAMP01 (1.6 * (alpha - 0.4)));
+    CGFloat fast  = BEZIER (CLAMP01 (cfg_ease_speed * alpha));
+    CGFloat norm  = BEZIER (CLAMP01 (cfg_ease_speed * (alpha - cfg_stagger)));
+    CGFloat slow  = BEZIER (CLAMP01 (cfg_ease_speed * (alpha - 2 * cfg_stagger)));
     CGFloat tl_ease, tr_ease, br_ease, bl_ease;
 
     if (fabs (dx) < current_geometry.width / 2) {
@@ -208,6 +213,15 @@ static emacs_value lolipop_lick (emacs_env *env, ptrdiff_t nargs,
   return env->intern (env, "nil");
 }
 
+static emacs_value lolipop_configure_fn (emacs_env *env, ptrdiff_t nargs,
+                                         emacs_value *args, void *data) {
+  cfg_duration   = env->extract_float (env, args[0]);
+  cfg_distance   = env->extract_float (env, args[1]);
+  cfg_ease_speed = env->extract_float (env, args[2]);
+  cfg_stagger    = env->extract_float (env, args[3]);
+  return env->intern (env, "nil");
+}
+
 int emacs_module_init (struct emacs_runtime *runtime) {
   emacs_env *env = runtime->get_environment (runtime);
 
@@ -230,6 +244,19 @@ If RENDER is nil, only internal cursor state is updated.
   emacs_value args[] = {symbol, function};
 
   env->funcall (env, env->intern (env, "defalias"), 2, args);
+
+  emacs_value configure = env->make_function (
+      env, 4, 4, lolipop_configure_fn,
+      "Set animation parameters.\n\n"
+      "DURATION is the max animation duration multiplier.\n"
+      "DISTANCE is the distance divisor for duration scaling.\n"
+      "EASE-SPEED is the easing curve speed multiplier.\n"
+      "STAGGER is the offset between corner easing phases.\n\n"
+      "(fn DURATION DISTANCE EASE-SPEED STAGGER)",
+      NULL);
+  emacs_value cfg_symbol = env->intern (env, "lolipop-configure");
+  emacs_value cfg_args[] = {cfg_symbol, configure};
+  env->funcall (env, env->intern (env, "defalias"), 2, cfg_args);
 
   return 0;
 }
